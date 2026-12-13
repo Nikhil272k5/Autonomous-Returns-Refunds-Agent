@@ -1,0 +1,61 @@
+# Local stack: PostgreSQL + one-shot migrate job + app. Host ports are bound to loopback only.
+# Usage:  cp .env.example .env   (set POSTGRES_PASSWORD, AUTH_SECRET, ENCRYPTION_KEY)
+#         docker compose up --build            # or: podman compose up --build
+#         docker compose run --rm seed         # optional demo data (first run only)
+services:
+  db:
+    image: registry.redhat.io/rhel9/postgresql-16:latest
+    environment:
+      POSTGRESQL_USER: refundops
+      POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRESQL_DATABASE: refundops
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/pgsql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U refundops -d refundops"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  migrate:
+    build: { context: ., target: tools }
+    environment:
+      DATABASE_URL: postgresql://refundops:${POSTGRES_PASSWORD}@db:5432/refundops?schema=public
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+    cap_drop: [ALL]
+
+  seed:
+    build: { context: ., target: tools }
+    profiles: ["seed"]
+    command: ["node", "node_modules/tsx/dist/cli.mjs", "prisma/seed.ts"]
+    environment:
+      DATABASE_URL: postgresql://refundops:${POSTGRES_PASSWORD}@db:5432/refundops?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env}
+      UPLOAD_DIR: /opt/app-root/src/uploads
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    volumes: ["uploads:/opt/app-root/src/uploads"]
+    cap_drop: [ALL]
+
+  app:
+    build: { context: ., target: runtime }
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql://refundops:${POSTGRES_PASSWORD}@db:5432/refundops?schema=public
+      APP_URL: http://127.0.0.1:3000
+      UPLOAD_DIR: /opt/app-root/src/uploads
+    # Published on loopback only; put a TLS-terminating reverse proxy in front for any shared deployment.
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    volumes: ["uploads:/opt/app-root/src/uploads"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  pgdata:
+  uploads:

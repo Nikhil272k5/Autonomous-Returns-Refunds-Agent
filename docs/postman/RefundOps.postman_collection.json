@@ -1,0 +1,618 @@
+{
+    "variable":  [
+                     {
+                         "key":  "baseUrl",
+                         "value":  "http://127.0.0.1:3000"
+                     },
+                     {
+                         "key":  "caseId",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "publicCaseToken",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "policyId",
+                         "value":  ""
+                     }
+                 ],
+    "info":  {
+                 "description":  "Log in first (cookie session). Set baseUrl to http://127.0.0.1:3000",
+                 "name":  "RefundOps AI",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "Customer (public)",
+                     "item":  [
+                                  {
+                                      "name":  "Lookup order",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"email\":\"abigail.hughes@example.com\",\"orderNumber\":\"1019\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/returns/lookup-order",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "returns",
+                                                                               "lookup-order"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Create case",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"description\":\"Colour differs\",\"consent\":true,\"preferredResolution\":\"ORIGINAL_PAYMENT\",\"items\":[{\"quantity\":1,\"shopifyLineItemId\":\"\\u003clineItemId from lookup\\u003e\",\"condition\":\"UNOPENED\"}],\"evidenceIds\":[],\"orderNumber\":\"1019\",\"reason\":\"CHANGED_MIND\",\"requestType\":\"RETURN_AND_REFUND\",\"email\":\"abigail.hughes@example.com\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/returns/cases",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "returns",
+                                                                               "cases"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Track case",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/returns/cases/{{publicCaseToken}}",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "returns",
+                                                                               "cases",
+                                                                               "{{publicCaseToken}}"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Customer message",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"body\":\"Here is more information.\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/returns/cases/{{publicCaseToken}}/message",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "returns",
+                                                                               "cases",
+                                                                               "{{publicCaseToken}}",
+                                                                               "message"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Admin (session cookie)",
+                     "item":  [
+                                  {
+                                      "name":  "Login (manager)",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"password\":\"DemoPassword123!\",\"email\":\"manager@refundops.local\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/auth/login",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "auth",
+                                                                               "login"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "List cases",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases?status=PENDING_HUMAN_APPROVAL\u0026pageSize=20",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases?status=PENDING_HUMAN_APPROVAL\u0026pageSize=20"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Case detail",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Run AI analysis",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/analyze",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "analyze"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Workflow trace",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/workflow-trace",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "workflow-trace"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Request info",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"message\":\"Could you share a photo?\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/request-info",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "request-info"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Add note",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"body\":\"Checked carrier scan.\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/notes",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "notes"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Assign",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"assigneeId\":\"\\u003cuserId\\u003e\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/assign",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "assign"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Approve",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"confirmed\":true,\"note\":\"Reviewed and approved\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/approve",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "approve"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Partial approve",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"amount\":2500,\"modifiedAmountReason\":\"Goodwill partial\",\"confirmed\":true}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/partial-approve",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "partial-approve"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Reject",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\"reason\":\"Outside the return window\"}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/reject",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "reject"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Retry processing",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/{{caseId}}/retry-processing",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "{{caseId}}",
+                                                                               "retry-processing"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Dashboard metrics",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/dashboard/metrics",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "dashboard",
+                                                                               "metrics"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Policies",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/policies",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "policies"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Publish policy",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/policies/{{policyId}}/publish",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "policies",
+                                                                               "{{policyId}}",
+                                                                               "publish"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Audit logs",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/audit-logs?pageSize=50",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "audit-logs?pageSize=50"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Test Shopify",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/integrations/shopify/test",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "integrations",
+                                                                               "shopify",
+                                                                               "test"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Test Stripe",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/integrations/stripe/test",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "integrations",
+                                                                               "stripe",
+                                                                               "test"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "Export CSV",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  {
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "raw":  "{{baseUrl}}/api/cases/export",
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "cases",
+                                                                               "export"
+                                                                           ]
+                                                              },
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  }
+                              ]
+                 }
+             ]
+}

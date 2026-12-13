@@ -1,0 +1,479 @@
+// RefundOps AI â€” PostgreSQL schema. All monetary values are integers in the smallest currency unit (cents).
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  SUPPORT_AGENT
+  VIEWER
+}
+
+enum RefundCaseStatus {
+  RECEIVED
+  UNDER_REVIEW
+  MORE_INFO_NEEDED
+  PENDING_HUMAN_APPROVAL
+  APPROVED
+  REFUND_PROCESSING
+  PROCESSING_FAILED
+  REFUNDED
+  REJECTED
+  CLOSED
+}
+
+enum CasePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum RequestType {
+  REFUND_ONLY
+  RETURN_AND_REFUND
+  EXCHANGE
+  DAMAGED_ITEM
+  MISSING_ITEM
+  DUPLICATE_CHARGE
+}
+
+enum RefundReason {
+  CHANGED_MIND
+  WRONG_ITEM
+  DAMAGED_PRODUCT
+  NOT_AS_DESCRIBED
+  MISSING_ITEM
+  DELIVERY_ISSUE
+  DUPLICATE_ORDER
+  UNAUTHORIZED_PURCHASE
+  OTHER
+}
+
+enum ItemCondition {
+  UNOPENED
+  OPENED
+  USED
+  DAMAGED
+  DEFECTIVE
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AgentDecision {
+  APPROVE
+  PARTIAL_APPROVE
+  REJECT
+  REQUEST_MORE_INFO
+  MANUAL_REVIEW
+  RETURN_REQUIRED
+}
+
+enum ApprovalAction {
+  APPROVE
+  PARTIAL_APPROVE
+  MODIFY_AMOUNT
+  REJECT
+  REQUEST_INFO
+  ESCALATE
+}
+
+enum StripeRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REQUIRES_ACTION
+}
+
+enum PolicyStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AuditActorType {
+  CUSTOMER
+  AI_AGENT
+  USER
+  SYSTEM
+}
+
+enum AuditStatus {
+  SUCCESS
+  FAILURE
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum WorkflowRunStatus {
+  RUNNING
+  PENDING_HUMAN_APPROVAL
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  role         UserRole  @default(VIEWER)
+  image        String?
+  isActive     Boolean   @default(true)
+  passwordHash String
+  lastActiveAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  assignedCases RefundCase[]
+  approvals     Approval[]
+  notes         InternalNote[]
+  createdPolicies   Policy[] @relation("PolicyCreator")
+  publishedPolicies Policy[] @relation("PolicyPublisher")
+}
+
+model Customer {
+  id                 String   @id @default(cuid())
+  shopifyCustomerId  String   @unique
+  email              String   @unique
+  firstName          String
+  lastName           String
+  phone              String?
+  country            String   @default("US")
+  accountCreatedAt   DateTime @default(now())
+  totalOrders        Int      @default(0)
+  totalSpent         Int      @default(0)
+  refundRequestCount Int      @default(0)
+  chargebackCount    Int      @default(0)
+  riskFlags          Json     @default("[]")
+  anonymizedAt       DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  orders Order[]
+  cases  RefundCase[]
+}
+
+model Order {
+  id                 String    @id @default(cuid())
+  shopifyOrderId     String    @unique
+  orderNumber        String    @unique
+  customerId         String
+  currency           String    @default("USD")
+  totalAmount        Int
+  subtotalAmount     Int
+  taxAmount          Int
+  shippingAmount     Int
+  discountAmount     Int       @default(0)
+  refundedAmount     Int       @default(0)
+  financialStatus    String
+  fulfillmentStatus  String
+  shippingCountry    String    @default("US")
+  paymentMethod      String    @default("card")
+  stripePaymentIntentId String?
+  stripeChargeId     String?
+  trackingNumber     String?
+  carrier            String?
+  orderDate          DateTime
+  deliveryDate       DateTime?
+  rawOrderDataJson   Json      @default("{}")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  customer Customer    @relation(fields: [customerId], references: [id])
+  items    OrderItem[]
+  cases    RefundCase[]
+
+  @@index([customerId])
+}
+
+model OrderItem {
+  id                String   @id @default(cuid())
+  orderId           String
+  shopifyLineItemId String   @unique
+  productId         String
+  variantId         String
+  sku               String
+  title             String
+  quantity          Int
+  fulfilledQuantity Int      @default(0)
+  refundedQuantity  Int      @default(0)
+  unitPrice         Int
+  totalPrice        Int
+  productCategory   String
+  isFinalSale       Boolean  @default(false)
+  isDigital         Boolean  @default(false)
+  isReturnable      Boolean  @default(true)
+  imageUrl          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  caseItems RefundCaseItem[]
+
+  @@index([orderId])
+}
+
+model RefundCase {
+  id                   String           @id @default(cuid())
+  publicTrackingToken  String           @unique
+  caseNumber           String           @unique
+  customerId           String
+  orderId              String
+  status               RefundCaseStatus @default(RECEIVED)
+  priority             CasePriority     @default(NORMAL)
+  requestType          RequestType
+  reason               RefundReason
+  customerDescription  String?
+  preferredResolution  String           @default("ORIGINAL_PAYMENT")
+  requestedAmount      Int
+  currency             String           @default("USD")
+  assignedUserId       String?
+  requiredApproverRole UserRole?
+  failureReason        String?
+  returnReceivedAt     DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  resolvedAt           DateTime?
+
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  order       Order     @relation(fields: [orderId], references: [id])
+  assignedUser User?    @relation(fields: [assignedUserId], references: [id])
+  items       RefundCaseItem[]
+  evidence    EvidenceAttachment[]
+  assessments AgentAssessment[]
+  approvals   Approval[]
+  stripeRefunds StripeRefund[]
+  messages    CustomerMessage[]
+  notes       InternalNote[]
+  workflowRuns WorkflowRun[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+model RefundCaseItem {
+  id                  String        @id @default(cuid())
+  refundCaseId        String
+  orderItemId         String
+  requestedQuantity   Int
+  itemCondition       ItemCondition @default(UNOPENED)
+  requestedResolution String        @default("REFUND")
+  createdAt           DateTime      @default(now())
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+  orderItem  OrderItem  @relation(fields: [orderItemId], references: [id])
+
+  @@index([refundCaseId])
+}
+
+model EvidenceAttachment {
+  id             String   @id @default(cuid())
+  refundCaseId   String?
+  storageKey     String   @unique
+  fileName       String
+  mimeType       String
+  fileUrl        String
+  fileSize       Int
+  uploadedByType AuditActorType @default(CUSTOMER)
+  scanStatus     String   @default("PENDING")
+  createdAt      DateTime @default(now())
+
+  refundCase RefundCase? @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+
+  @@index([refundCaseId])
+}
+
+model Policy {
+  id                  String       @id @default(cuid())
+  name                String
+  version             Int
+  status              PolicyStatus @default(DRAFT)
+  structuredRulesJson Json
+  customerFacingText  String       @default("")
+  effectiveFrom       DateTime?
+  effectiveTo         DateTime?
+  createdById         String?
+  publishedById       String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  createdBy   User? @relation("PolicyCreator", fields: [createdById], references: [id])
+  publishedBy User? @relation("PolicyPublisher", fields: [publishedById], references: [id])
+  assessments AgentAssessment[]
+
+  @@unique([name, version])
+}
+
+model AgentAssessment {
+  id                       String        @id @default(cuid())
+  refundCaseId             String
+  workflowRunId            String
+  policyId                 String
+  decision                 AgentDecision
+  confidenceScore          Int
+  eligibilityStatus        String
+  recommendedRefundAmount  Int
+  maximumRefundAmount      Int
+  refundCalculationJson    Json
+  riskLevel                RiskLevel
+  riskScore                Int           @default(0)
+  riskFactorsJson          Json
+  reasoningSummary         String
+  customerMessageDraft     String
+  internalReviewerNotes    String
+  missingInformationJson   Json
+  appliedPolicyRuleIdsJson Json
+  recommendedRefundType    String        @default("FULL_REFUND")
+  rawModelOutputJson       Json
+  createdAt                DateTime      @default(now())
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+  policy     Policy     @relation(fields: [policyId], references: [id])
+  approvals  Approval[]
+
+  @@index([refundCaseId])
+}
+
+model Approval {
+  id                   String         @id @default(cuid())
+  refundCaseId         String
+  assessmentId         String?
+  approverId           String
+  action               ApprovalAction
+  approvedAmount       Int?
+  modifiedAmountReason String?
+  approvalNote         String?
+  confirmedAt          DateTime?
+  createdAt            DateTime       @default(now())
+
+  refundCase RefundCase       @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+  assessment AgentAssessment? @relation(fields: [assessmentId], references: [id])
+  approver   User             @relation(fields: [approverId], references: [id])
+
+  @@index([refundCaseId])
+}
+
+model StripeRefund {
+  id                    String             @id @default(cuid())
+  refundCaseId          String
+  stripeRefundId        String?            @unique
+  stripePaymentIntentId String
+  stripeChargeId        String?
+  amount                Int
+  currency              String
+  status                StripeRefundStatus @default(PENDING)
+  // Unique: one financial action per key. Prevents duplicate refunds even under concurrent approvals.
+  idempotencyKey        String             @unique
+  failureReason         String?
+  rawResponseJson       Json?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+
+  @@index([refundCaseId])
+}
+
+model CustomerMessage {
+  id             String           @id @default(cuid())
+  refundCaseId   String
+  channel        String           @default("EMAIL")
+  direction      MessageDirection
+  subject        String?
+  body           String
+  sentAt         DateTime?
+  deliveryStatus String           @default("PENDING")
+  createdAt      DateTime         @default(now())
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+
+  @@index([refundCaseId])
+}
+
+model InternalNote {
+  id           String   @id @default(cuid())
+  refundCaseId String
+  authorId     String
+  body         String
+  createdAt    DateTime @default(now())
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+  author     User       @relation(fields: [authorId], references: [id])
+
+  @@index([refundCaseId])
+}
+
+// Append-only at the database level: see the trigger in the audit_log migration.
+model AuditLog {
+  id                String         @id @default(cuid())
+  correlationId     String
+  actorType         AuditActorType
+  actorId           String?
+  action            String
+  entityType        String
+  entityId          String
+  previousValueJson Json?
+  newValueJson      Json?
+  metadataJson      Json?
+  status            AuditStatus    @default(SUCCESS)
+  createdAt         DateTime       @default(now())
+
+  @@index([entityType, entityId])
+  @@index([correlationId])
+  @@index([createdAt])
+}
+
+model IntegrationConnection {
+  id            String   @id @default(cuid())
+  provider      String   @unique
+  environment   String   @default("demo")
+  status        String   @default("NOT_CONFIGURED")
+  lastCheckedAt DateTime?
+  lastSyncedAt  DateTime?
+  metadataJson  Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model WorkflowRun {
+  id           String            @id @default(cuid())
+  refundCaseId String
+  threadId     String            @unique
+  status       WorkflowRunStatus @default(RUNNING)
+  traceJson    Json              @default("[]")
+  errorMessage String?
+  startedAt    DateTime          @default(now())
+  finishedAt   DateTime?
+
+  refundCase RefundCase @relation(fields: [refundCaseId], references: [id], onDelete: Cascade)
+
+  @@index([refundCaseId])
+}
+
+// Webhook de-duplication (Stripe event ids / Shopify webhook ids)
+model WebhookEvent {
+  id         String   @id @default(cuid())
+  provider   String
+  eventId    String
+  topic      String
+  receivedAt DateTime @default(now())
+
+  @@unique([provider, eventId])
+}
