@@ -1,10 +1,61 @@
 # Autonomous Returns & Refunds Agent
 
+<p align="center">
+  <a href="https://github.com/Nikhil272k5/Autonomous-Returns-Refunds-Agent">
+    <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=22&pause=1200&color=3B82D4&center=true&vCenter=true&width=760&lines=AI+investigates+the+return;A+human+approves+the+refund;Stripe+moves+the+money+only+after+that;Every+step+lands+in+an+append-only+audit+log" alt="Typing animation: AI investigates the return, a human approves the refund, Stripe moves the money only after that" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/LangGraph-agent-1C3C3C?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph" />
+  <img src="https://img.shields.io/badge/PostgreSQL-Prisma_7-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL and Prisma" />
+  <img src="https://img.shields.io/badge/Stripe-test_mode-635BFF?style=flat-square&logo=stripe&logoColor=white" alt="Stripe" />
+  <img src="https://img.shields.io/badge/Shopify-Admin_API-7AB55C?style=flat-square&logo=shopify&logoColor=white" alt="Shopify" />
+  <img src="https://img.shields.io/badge/tests-117_passing-brightgreen?style=flat-square" alt="117 tests passing" />
+  <img src="https://img.shields.io/badge/e2e-8_passing-brightgreen?style=flat-square" alt="8 end-to-end tests passing" />
+  <img src="https://img.shields.io/badge/node-%E2%89%A522.12-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22.12 or newer" />
+</p>
+
+<p align="center">
+  <a href="#about-the-project">About</a> &middot;
+  <a href="#run-it">Run it</a> &middot;
+  <a href="#how-a-case-moves">How it works</a> &middot;
+  <a href="#the-one-rule">Safety</a> &middot;
+  <a href="#tests">Tests</a> &middot;
+  <a href="#api">API</a> &middot;
+  <a href="#known-gaps">Known gaps</a>
+</p>
+
 A returns desk where an AI agent does the investigating and a person signs off on the money.
 
 A customer files a return. A LangGraph agent pulls the order, reads the active policy, works out eligibility, calculates the refund and scores the risk. Then it stops. Nothing reaches Stripe until a manager or admin reviews the case and confirms it.
 
 I built this to see how far you can push an agent on a task that involves real money without ever letting it touch the money. The answer I landed on: let it do all the reading and drafting, keep every number in plain code, and put a hard stop in front of the one irreversible step.
+
+## About the project
+
+Handling returns is repetitive work with a sharp edge: most cases are routine, a few are fraud or edge cases, and every one of them ends in a decision about money. Support teams spend their time opening the order, finding the right policy clause, doing the arithmetic and writing a polite reply, and only then reach the part that needs a human's judgement.
+
+This project automates the first part and protects the second. The agent does the legwork and hands the reviewer a finished case file: what was ordered, which policy rules apply, what the refund should be down to the cent, how risky the request looks, and a drafted reply. The reviewer reads it, changes what they disagree with, and confirms. Only then does the refund go out.
+
+**Who uses it**
+
+| Person        | What they do here                                                                    |
+| ------------- | ------------------------------------------------------------------------------------ |
+| Customer      | Looks up an order, files a return with photos, tracks the case with a private link   |
+| Support agent | Reviews the AI's analysis, adds notes, asks the customer for more, escalates         |
+| Manager       | Approves, partially approves, changes the amount or rejects, within an amount limit  |
+| Admin         | Does everything a manager can above the limit, and edits policies, team and settings |
+
+**What is in the box**
+
+- A customer portal and a staff dashboard (case queue, case detail, policies, analytics, audit log, integrations, team).
+- A LangGraph agent with ten steps and a durable pause for human approval.
+- A rules-based policy engine, a refund calculator and a risk scorer, so the numbers never come from the model.
+- Shopify and Stripe adapters that each run in mock mode out of the box and switch to real accounts through environment variables.
+- Role-based access on every endpoint and an audit log the database itself will not let you edit.
 
 ```
 $ npx tsx scripts/smoke.ts       # against a running server, mocked integrations
@@ -30,6 +81,24 @@ All smoke checks passed
 ```
 
 That is real output from the checked-in smoke script. The interesting lines are in the middle: a support agent gets a 403, an approval without the confirmation box gets a 422, and a second approval of the same case does not create a second refund.
+
+## Contents
+
+- [Run it](#run-it)
+- [What the seed data gives you](#what-the-seed-data-gives-you)
+- [How a case moves](#how-a-case-moves)
+- [The one rule](#the-one-rule)
+- [Where the AI is and isn't trusted](#where-the-ai-is-and-isnt-trusted)
+- [Tests](#tests)
+- [Connecting real services](#connecting-real-services)
+- [Docker](#docker)
+- [Configuration](#configuration)
+- [Database](#database)
+- [Project layout](#project-layout)
+- [API](#api)
+- [Going to production](#going-to-production)
+- [Known gaps](#known-gaps)
+- [More documentation](#more-documentation)
 
 ## Run it
 
