@@ -1,486 +1,372 @@
-<div align="center">
+# Autonomous Returns & Refunds Agent
 
-# 🤖 Autonomous Returns & Refunds Agent
+A returns desk where an AI agent does the investigating and a person signs off on the money.
 
-### RefundOps AI — an AI agent that investigates returns, a human that approves the money.
+A customer files a return. A LangGraph agent pulls the order, reads the active policy, works out eligibility, calculates the refund and scores the risk. Then it stops. Nothing reaches Stripe until a manager or admin reviews the case and confirms it.
 
-**LangGraph agent · Human-in-the-loop approvals · Deterministic refund math · Stripe & Shopify · Append-only audit trail**
+I built this to see how far you can push an agent on a task that involves real money without ever letting it touch the money. The answer I landed on: let it do all the reading and drafting, keep every number in plain code, and put a hard stop in front of the one irreversible step.
 
-<br />
+```
+$ npx tsx scripts/smoke.ts       # against a running server, mocked integrations
 
-![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Tailwind](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma_7-2D3748?style=for-the-badge&logo=prisma&logoColor=white)
-![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
-![Stripe](https://img.shields.io/badge/Stripe-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
-![Shopify](https://img.shields.io/badge/Shopify-7AB55C?style=for-the-badge&logo=shopify&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+PASS  health
+PASS  anonymous /api/cases is 401
+PASS  anonymous /dashboard redirects
+PASS  lookup with wrong email fails generically
+PASS  manager lists cases
+PASS  case detail loads with assessment
+PASS  support agent cannot approve (403)
+PASS  approve without confirmation rejected (422)
+PASS  amount over maximum rejected
+PASS  manager approves and refund executes
+PASS  second approval blocked (no duplicate refund)
+PASS  case REFUNDED with exactly one Stripe refund
+PASS  audit trail contains approval + stripe + email
+PASS  public tracking exposes no AI/risk fields
+PASS  support agent cannot create policies
+PASS  manager cannot publish policies
 
-![Tests](https://img.shields.io/badge/tests-117_unit%2Fintegration_%2B_8_e2e_passing-brightgreen?style=flat-square)
-![Typecheck](https://img.shields.io/badge/typecheck-passing-brightgreen?style=flat-square)
-![Lint](https://img.shields.io/badge/eslint-passing-brightgreen?style=flat-square)
-![Security](https://img.shields.io/badge/no_refund_without_a_human-enforced-red?style=flat-square)
-![Node](https://img.shields.io/badge/node-%3E%3D22.12-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+All smoke checks passed
+```
 
-<br />
+That is real output from the checked-in smoke script. The interesting lines are in the middle: a support agent gets a 403, an approval without the confirmation box gets a 422, and a second approval of the same case does not create a second refund.
 
-[**Quick start**](#-quick-start) · [**Architecture**](#-architecture) · [**Agent workflow**](#-agent-workflow) · [**Safety design**](#-human-in-the-loop-safety) · [**API**](#-routes--api) · [**Docs**](#-documentation)
+## Run it
 
-</div>
-
----
-
-> [!IMPORTANT]
-> **Core principle:** the AI can investigate, recommend, draft communication and start an approval workflow — **it can never move money.** Every Stripe refund requires an explicit, audited approval from an authorized human.
-
-## ✨ Why this project
-
-Manual returns operations are slow, inconsistent and hard to audit. This platform lets an AI agent do the investigative legwork (order lookup, policy matching, eligibility, risk, calculation, customer draft) while keeping **humans in control of every financial decision** and recording everything in a tamper-resistant audit log.
-
-| 🧠 Agentic, not a prompt                                                                             | 💰 Money by code, not LLM                                                                                                  | 🛡️ Safe by construction                                                                              |
-| :--------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| A 10-node **LangGraph** `RefundResolutionGraph` with typed tools and a durable approval `interrupt`. | A deterministic **policy engine**, **refund calculator** (integer minor units) and **risk scorer**. The LLM only explains. | Idempotent Stripe refunds, RBAC on every endpoint, append-only audit log, prompt-injection defenses. |
-
-## 🧩 Features
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🛍️ Customer portal — `/returns`
-
-- Order lookup verified by order number + email (generic errors, no order enumeration)
-- Item selector, 6 request types, 9 reasons, preferred resolution
-- JPG / PNG / WEBP / PDF evidence upload
-- Privacy consent + secure, unguessable tracking page (192-bit token)
-- Customer-safe status labels only — **never** AI reasoning, risk or internal notes
-
-</td>
-<td width="50%" valign="top">
-
-### 🧑‍💼 Operations dashboard — `/dashboard`
-
-- KPIs, charts, attention list, activity feed
-- Case queue: search, 9 filters, sort, pagination, bulk assign, CSV export
-- Case detail: AI analysis card, refund breakdown, policy clauses, risk indicators, reply draft, **workflow trace drawer**
-- Approve · modify · partial · reject · request info · escalate · assign · note · re-run AI
-- Policy manager (Draft / Published / Archived), analytics, audit logs, integrations, team & roles
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### 🤖 Agent & engines
-
-- `RefundResolutionGraph` with a Postgres checkpointer
-- 16 configurable policy rules
-- Strict Zod-validated structured output
-- The model may only make a decision **more** conservative
-
-</td>
-<td valign="top">
-
-### 🔌 Integrations
-
-- **Shopify** — mock + live Admin API
-- **Stripe** — mock, test sandbox, live
-- **Email** — Resend or mock mailer
-- **Slack** — optional notifications
-- **LLM** — any OpenAI-compatible endpoint, or a deterministic offline rules model
-
-</td>
-</tr>
-</table>
-
-## 🚀 Quick start
-
-> [!TIP]
-> Runs **fully mocked** — no Shopify, Stripe or OpenAI account needed. A "Demo mode" banner shows while integrations are mocked.
-
-**Prerequisites:** Node.js ≥ 22.12 and PostgreSQL 15+ (or Docker, see [Docker](#-docker)).
+You need Node 22.12 or newer and a PostgreSQL 15+ database. You do not need Shopify, Stripe or OpenAI accounts. Everything is mocked by default and the UI says so with a "Demo mode" banner.
 
 ```bash
 git clone https://github.com/Nikhil272k5/Autonomous-Returns-Refunds-Agent.git
 cd Autonomous-Returns-Refunds-Agent
 npm install
-cp .env.example .env              # Windows: copy .env.example .env
-# edit .env → set DATABASE_URL, then generate secrets:
-#   openssl rand -base64 48   → AUTH_SECRET
-#   openssl rand -hex 32      → ENCRYPTION_KEY
-npm run db:generate               # generate the Prisma client
-npm run db:deploy                 # apply migrations (incl. audit append-only trigger)
-npm run db:seed                   # demo data
-npm run dev                       # http://127.0.0.1:3000
+cp .env.example .env     # on Windows: copy .env.example .env
 ```
 
-| Open               | URL                                                                                  |
-| :----------------- | :----------------------------------------------------------------------------------- |
-| 🛍️ Customer portal | <http://127.0.0.1:3000/returns> — try order `1019` with `abigail.hughes@example.com` |
-| 🧑‍💼 Dashboard       | <http://127.0.0.1:3000/dashboard> (log in with a [demo user](#-demo-credentials))    |
-| ❤️ Health          | <http://127.0.0.1:3000/api/health>                                                   |
+Open `.env`, set `DATABASE_URL`, and generate the two secrets:
 
-Production build: `npm run build && npm start` (binds to `127.0.0.1`).
-
-<details>
-<summary><b>🪟 Windows tip — project path contains <code>&</code></b></summary>
-
-If the folder name contains `&`, the `npm`/`npx` shims break. Run tools through Node directly, e.g. `node node_modules/next/dist/bin/next dev -H 127.0.0.1` or `node node_modules/vitest/vitest.mjs run`. Cloning into a path without `&` (as above) avoids it.
-
-</details>
-
-## 🔑 Demo credentials
-
-Password for every user: `DemoPassword123!` — **local demo only.**
-
-| Email                     | Role            | Can approve refunds                              |
-| :------------------------ | :-------------- | :----------------------------------------------- |
-| `admin@refundops.local`   | `ADMIN`         | ✅ Any amount                                    |
-| `manager@refundops.local` | `MANAGER`       | ✅ Up to the admin threshold ($1,000 by default) |
-| `agent@refundops.local`   | `SUPPORT_AGENT` | ❌ Review, note, escalate only                   |
-| `viewer@refundops.local`  | `VIEWER`        | ❌ Read-only                                     |
-
-## 🏗️ Architecture
-
-```mermaid
-flowchart LR
-  C[Customer] -->|/returns| PORTAL[Next.js public portal]
-  OPS[Support / Manager / Admin] -->|/dashboard| DASH[Next.js dashboard]
-  PORTAL & DASH --> API[Route Handlers<br/>auth + RBAC + Zod + rate limit + correlation id]
-  API --> SVC[Case service]
-  SVC --> GRAPH[LangGraph<br/>RefundResolutionGraph]
-  GRAPH --> TOOLS[Allow-listed typed tools]
-  TOOLS --> SHOP[(Shopify adapter<br/>mock / live)]
-  TOOLS --> POL[Policy engine]
-  TOOLS --> CALC[Refund calculator]
-  TOOLS --> RISK[Risk scorer]
-  GRAPH --> LLM[LLM narrator<br/>OpenAI-compatible / rules]
-  GRAPH <-->|checkpoints| PG[(PostgreSQL)]
-  SVC --> PG
-  SVC --> EXEC[Refund executor]
-  EXEC --> STRIPE[(Stripe adapter<br/>mock / test / live)]
-  EXEC --> SHOP
-  EXEC --> MAIL[Email / Slack]
-  API --> AUDIT[(Append-only AuditLog)]
-  STRIPE -. webhooks .-> API
-  SHOP -. webhooks .-> API
+```bash
+openssl rand -base64 48   # AUTH_SECRET
+openssl rand -hex 32      # ENCRYPTION_KEY
 ```
 
-## 🔄 Agent workflow
+Then:
+
+```bash
+npm run db:generate
+npm run db:deploy
+npm run db:seed
+npm run dev
+```
+
+The app is at <http://127.0.0.1:3000>.
+
+- Customer side: `/returns`. Try order `1019` with `abigail.hughes@example.com`.
+- Staff side: `/dashboard`. Sign in with one of the accounts below.
+
+| Account                   | Role          | Can approve refunds                |
+| ------------------------- | ------------- | ---------------------------------- |
+| `admin@refundops.local`   | ADMIN         | Any amount                         |
+| `manager@refundops.local` | MANAGER       | Up to the admin threshold ($1,000) |
+| `agent@refundops.local`   | SUPPORT_AGENT | No. Can review, note and escalate  |
+| `viewer@refundops.local`  | VIEWER        | No. Read-only                      |
+
+Password for all of them is `DemoPassword123!`. These exist for local demos only. See [Going to production](#going-to-production).
+
+If your folder path contains an `&`, the `npm` and `npx` shims break on Windows. Call the tools through Node instead, for example `node node_modules/next/dist/bin/next dev -H 127.0.0.1`.
+
+## What the seed data gives you
+
+The seed loads 20 customers, 30 orders, 40 line items, about 20 cases in every status, AI assessments, three policy versions, users in all four roles, customer messages and about 180 audit rows. I wrote the cases to cover the awkward situations rather than the happy path. This is the seeded case list as printed by `scripts/inspect.ts`:
+
+```
+case | status                 | decision          | risk   | refund | conf | rules
+1001 | PENDING_HUMAN_APPROVAL | PARTIAL_APPROVE   | LOW    |  13233 |  85  | R01 R06
+1002 | REJECTED               | REJECT            | LOW    |      0 |  90  | R01 R06 R13
+1003 | REFUNDED               | APPROVE           | LOW    |  10692 |  92  | R01 R06          SUCCEEDED
+1007 | PENDING_HUMAN_APPROVAL | MANUAL_REVIEW     | LOW    | 166502 |  56  | R01 R06 R07 R09 R15
+1008 | PENDING_HUMAN_APPROVAL | MANUAL_REVIEW     | HIGH   |  11181 |  45  | R01 R06 R12
+1011 | MORE_INFO_NEEDED       | REQUEST_MORE_INFO | LOW    |   6372 |  80  | R01 R05 R06 R13
+1012 | PROCESSING_FAILED      | APPROVE           | LOW    |  26892 |  92  | R01 R06          FAILED
+1014 | PENDING_HUMAN_APPROVAL | RETURN_REQUIRED   | LOW    |  24033 |  88  | R01 R06 R13
+1023 | APPROVED               | PARTIAL_APPROVE   | LOW    |   2433 |  85  | R01 R06
+```
+
+Amounts are in minor units, so 13233 is $132.33. A few of those worth opening:
+
+- **1007** is a high-value order. The recommended amount is above the manager limit, so it needs an admin.
+- **1008** belongs to a customer with a history of refund requests. It is flagged HIGH and the approval modal makes you acknowledge the risk before you can continue.
+- **1012** is a Stripe failure. The case sits in `PROCESSING_FAILED` and waits for someone to retry it, deliberately.
+- **1004** has a prompt-injection attempt in the customer description. The agent ignores it.
+
+## How a case moves
 
 ```mermaid
 flowchart TD
   A[intake_validation] -->|missing data| F
   A --> B[fetch_order_data]
   B --> P[fetch_policy]
-  P -->|blocked / no policy| F
+  P -->|blocked or no policy| F
   P --> D[determine_eligibility]
-  D --> E[calculate_refund<br/>deterministic]
+  D --> E[calculate_refund]
   E --> R[evaluate_risk]
-  R --> F[generate_recommendation<br/>strict JSON schema]
-  F --> H{{human_approval<br/>INTERRUPT: PENDING_HUMAN_APPROVAL}}
-  H -->|reject / request info| Z[finalize]
-  H -->|authorized human approved| X[execute_approved_action<br/>revalidate, idempotent Stripe refund]
+  R --> F[generate_recommendation]
+  F --> H{{human_approval<br/>graph pauses here}}
+  H -->|reject or request info| Z[finalize]
+  H -->|authorized human approves| X[execute_approved_action]
   X -->|ok| Z
-  X -->|Stripe/Shopify error| EX[handle_exception<br/>PROCESSING_FAILED, no blind retry]
+  X -->|Stripe or Shopify error| EX[handle_exception<br/>PROCESSING_FAILED]
 ```
 
-## 🛡️ Human-in-the-loop safety
+The graph is `RefundResolutionGraph`. It pauses at `human_approval` using LangGraph's `interrupt()`, and the paused state is checkpointed in Postgres, so a restart does not lose it. While paused, the case shows as `PENDING_HUMAN_APPROVAL`.
 
-1. The graph pauses at `human_approval` with `interrupt()`; state is checkpointed in PostgreSQL and the case becomes `PENDING_HUMAN_APPROVAL`.
-2. `requiresHumanApproval` is forced to `true` in the schema — the model cannot turn it off.
-3. Approval needs an authorized role, a confirmation checkbox, plus a risk acknowledgement and note for HIGH/CRITICAL cases (and for any override or amount change).
-4. The amount is capped by the deterministic maximum refundable and **revalidated against live payment data** right before Stripe is called.
-5. On a Stripe/Shopify failure the case goes to `PROCESSING_FAILED` — no blind retry. A manager can retry safely; the idempotency key prevents duplicates.
-6. Re-running the assessment supersedes the paused run, so only the latest recommendation can be actioned.
+The bigger picture:
 
-## 🧰 Tech stack
-
-| Layer            | Choice                                                                                                                                                      |
-| :--------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Frontend**     | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Radix UI (shadcn-style components), Lucide, Recharts, React Hook Form + Zod, TanStack Query |
-| **Backend**      | Next.js Route Handlers, Zod on every request, standardized errors, correlation IDs                                                                          |
-| **Database**     | PostgreSQL, Prisma 7 (adapter-pg), migrations + append-only audit trigger                                                                                   |
-| **Agent**        | LangGraph (JS) with the Postgres checkpointer, LangChain OpenAI-compatible chat model                                                                       |
-| **Integrations** | Shopify Admin API, Stripe, Resend, Slack webhook                                                                                                            |
-| **Auth**         | Signed JWT session cookie (HS256, `jose`), bcrypt demo users, RBAC — swap to Auth.js/OIDC for production                                                    |
-| **Quality**      | Vitest (unit + integration), Playwright (e2e), ESLint, Prettier, GitHub Actions, Docker                                                                     |
-
-> The UI components are shadcn-style, hand-written on Radix primitives in `src/components/ui` rather than generated with the shadcn CLI.
-
-## 📁 Folder structure
-
-```text
-prisma/               schema.prisma, migrations/, seed.ts
-scripts/              smoke.ts (HTTP smoke test), inspect.ts
-src/
-  app/
-    (public)/returns/ customer portal + tracking
-    dashboard/        overview, cases, policies, analytics, audit-logs, settings/*
-    login/  api/**    route handlers
-  components/         ui/, shared/, portal/, dashboard/, cases/, policies/
-  lib/
-    agent/            graph, tools, prompts, schemas, narrator, recommend
-    policy-engine/    rules + deterministic evaluation
-    refund-engine/    calculate (money math), risk
-    integrations/     shopify|stripe|email|slack  (mock + live behind one interface)
-    cases/            service (orchestration), executor (the ONLY code that moves money), queries
-    auth/ audit/ security/ db/
-  proxy.ts            Next 16 auth guard for /dashboard
-tests/                unit/, integration/, e2e/
-docs/                 architecture, agent-workflow, security, demo-script, presentation, e2e plan, postman/
+```mermaid
+flowchart LR
+  C[Customer] -->|/returns| API
+  OPS[Staff] -->|/dashboard| API
+  API[Route handlers<br/>auth, RBAC, Zod, rate limit] --> SVC[Case service]
+  SVC --> GRAPH[LangGraph agent]
+  GRAPH --> TOOLS[Typed, allow-listed tools]
+  TOOLS --> SHOP[(Shopify<br/>mock or live)]
+  TOOLS --> ENG[Policy engine<br/>refund calculator<br/>risk scorer]
+  GRAPH <--> PG[(PostgreSQL)]
+  SVC --> EXEC[Refund executor]
+  EXEC --> STRIPE[(Stripe<br/>mock, test or live)]
+  API --> AUDIT[(Append-only audit log)]
 ```
 
-## ⚙️ Environment variables
+## The one rule
 
-See [`.env.example`](.env.example). Secrets are read server-side only and never sent to the browser.
+Only one function in the codebase can create a Stripe refund, `executeApprovedRefund` in `src/lib/cases/executor.ts`. It refuses to run unless there is a confirmed `Approval` row written by a user whose role allows it. The agent has no tool that can reach it. That is the whole safety story, and everything else supports it:
 
-<details>
-<summary><b>Show all variables</b></summary>
+- The model's output schema forces `requiresHumanApproval` to `true`. It cannot turn it off.
+- Approval needs an authorized role and a ticked confirmation box. High and critical risk cases also need a risk acknowledgement and a written note. Overriding the AI or changing the amount needs a note too.
+- The refund amount is capped by a deterministic maximum and re-checked against live payment data immediately before the Stripe call.
+- Each refund has a unique idempotency key. If two people click approve at once, one refund is created. There is an integration test for exactly that.
+- If Stripe or Shopify errors, the case goes to `PROCESSING_FAILED`. Nothing retries on its own. A manager retries by hand, and the idempotency key stops a duplicate.
+- Re-running the AI assessment retires the old paused run, so only the latest recommendation can be acted on.
 
-| Variable                                                                                              | Purpose                                                             | Default                            |
-| :---------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ | :--------------------------------- |
-| `DATABASE_URL`                                                                                        | PostgreSQL connection string                                        | required                           |
-| `AUTH_SECRET`                                                                                         | Session JWT signing secret (32+ chars)                              | required                           |
-| `ENCRYPTION_KEY`                                                                                      | 64 hex chars, AES-256-GCM for secrets at rest                       | required                           |
-| `APP_URL`                                                                                             | Public base URL (`https://` enables `Secure` cookies)               | `http://127.0.0.1:3000`            |
-| `DEMO_AUTH_ENABLED`                                                                                   | Enable the seeded password login                                    | `true` (set `false` in production) |
-| `SHOPIFY_MODE`                                                                                        | `mock` or `live`                                                    | `mock`                             |
-| `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_ADMIN_ACCESS_TOKEN`, `SHOPIFY_API_VERSION`, `SHOPIFY_WEBHOOK_SECRET` | Live Shopify                                                        | empty                              |
-| `STRIPE_MODE`                                                                                         | `mock`, `test` or `live`                                            | `mock`                             |
-| `STRIPE_REFUNDS_ENABLED`                                                                              | Must be `true` before the **real** Stripe API is called for refunds | `false`                            |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                                          | Sandbox / live Stripe                                               | empty                              |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`                                                   | LLM (empty key → deterministic rules model)                         | empty                              |
-| `RESEND_API_KEY`, `EMAIL_FROM`                                                                        | Email (empty key → mock mailer)                                     | empty                              |
-| `SLACK_WEBHOOK_URL`                                                                                   | Optional approval notifications                                     | empty                              |
-| `APPROVAL_NOTE_REQUIRED`                                                                              | Org setting: a note is mandatory on every approval                  | `false`                            |
-| `UPLOAD_DIR`, `UPLOAD_MAX_BYTES`                                                                      | Evidence storage and size cap                                       | `./uploads`, 5 MiB                 |
-| `AGENT_CHECKPOINTER`                                                                                  | `postgres` (durable) or `memory` (tests)                            | `postgres`                         |
-| `POSTGRES_PASSWORD`                                                                                   | docker-compose only                                                 |                                    |
+## Where the AI is and isn't trusted
 
-</details>
+The language model writes the plain-English explanation and the draft reply to the customer. That is its job.
 
-## 🗄️ Database, migrations and seed
+It does not decide eligibility, it does not do arithmetic, and it can only make a decision more conservative, never less. Eligibility comes from a policy engine with 16 configurable rules. Money comes from a calculator that works in integer minor units. Risk comes from an explainable scorer. If you have no API key at all, a deterministic local narrator writes the text instead and the whole demo still works.
+
+Customer free text is treated as untrusted. It is wrapped in a delimited block, tools are typed and allow-listed, and instructions found inside customer messages are ignored.
+
+## Tests
 
 ```bash
-npm run db:deploy      # apply migrations (production / CI)
-npm run db:migrate     # create a new migration in development
-npm run db:seed        # seed demo data (refuses to run if users already exist)
-npm run db:reset       # DROP + recreate + migrate (DEV ONLY; then run db:seed)
+npm test                  # 117 tests: unit and integration
+npm run test:e2e          # 8 Playwright tests (build first)
+npm run lint
+npm run typecheck
+npm run format:check
 ```
 
-- `AuditLog` has a trigger that rejects `UPDATE`, `DELETE` and `TRUNCATE` — append-only even for the application.
-- `StripeRefund.idempotencyKey` is unique, so one financial action can only be recorded once.
+A run of the whole suite, as it finished here:
 
-The seed creates **20 customers, 30 orders, 40 line items, ~20 refund cases across every status, AI assessments, 3 policy versions, users in all four roles, customer messages, notes and ~130+ audit rows.**
+```
+ Test Files  7 passed (7)
+      Tests  117 passed (117)
+
+ 8 passed   (Playwright, chromium)
+```
+
+The unit tests cover the calculator, policy engine, risk scorer, permissions, security helpers and the Zod and agent schemas. The 19 integration tests run against a real Postgres and cover approval, Stripe failure, safe retry, idempotency, escalation and role restrictions.
+
+Two things to know before running them:
+
+- Integration tests reset a database, and the name must contain `_test`. The default is `postgresql://postgres@127.0.0.1:5433/refundops_test`. Override it with `TEST_DATABASE_URL`.
+- The end-to-end tests reset and seed the database in `DATABASE_URL`, so point that at a throwaway database. `E2E_SKIP_SEED=1` skips the reset.
+
+The full scenario list is in [`docs/e2e-test-plan.md`](docs/e2e-test-plan.md).
+
+## Connecting real services
+
+Everything below is optional. I wrote the live paths against the official API contracts, but I have not run them against real accounts. The mock providers are what the tests cover. Treat your first live run as a sandbox run.
 
 <details>
-<summary><b>Seeded scenarios</b></summary>
+<summary>Shopify</summary>
 
-| Order | Scenario                                                       |
-| :---- | :------------------------------------------------------------- |
-| 1001  | Eligible return, return required first                         |
-| 1002  | Outside the return window (rejected)                           |
-| 1003  | Damaged item with evidence (refunded)                          |
-| 1004  | Final-sale item, with prompt-injection text in the description |
-| 1005  | Partial refund (restocking fee)                                |
-| 1006  | Duplicate / already-refunded order                             |
-| 1007  | High-value order, escalation to an admin                       |
-| 1008  | Customer with repeated refund history (HIGH risk)              |
-| 1009  | Missing item (refunded)                                        |
-| 1010  | Wrong item received                                            |
-| 1011  | More information needed                                        |
-| 1012  | Stripe processing failure (`PROCESSING_FAILED`)                |
-| 1013  | Item already refunded                                          |
-| 1014  | Return required before refund                                  |
-| 1023  | Approved but not yet processed                                 |
-
-</details>
-
-## 🧪 Tests
-
-```bash
-npm run test:unit          # 98 tests: calculator, policy engine, risk, RBAC, security, Zod, agent schema
-npm run test:integration   # 19 tests against a real PostgreSQL (TEST_DATABASE_URL)
-npm test                   # both (117)
-npm run build && npm run test:e2e   # 8 Playwright tests (npx playwright install chromium)
-npm run lint && npm run typecheck && npm run format:check
-```
-
-- Integration tests reset a database whose name **must contain `_test`**. Default: `postgresql://postgres@127.0.0.1:5433/refundops_test`. Override with `TEST_DATABASE_URL`.
-- E2E tests reset **the database in `DATABASE_URL`** and seed it, then start `next start` on port 3100 — use a throwaway database. `E2E_SKIP_SEED=1` skips the reset.
-- `scripts/smoke.ts` is a quick HTTP check against a running server: `SMOKE_URL=http://127.0.0.1:3000 npx tsx scripts/smoke.ts` (16 checks).
-- Full plan: [`docs/e2e-test-plan.md`](docs/e2e-test-plan.md).
-
-## 🐳 Docker
-
-```bash
-cp .env.example .env     # set POSTGRES_PASSWORD, AUTH_SECRET, ENCRYPTION_KEY
-podman login registry.redhat.io        # images come from Red Hat's registry
-docker compose up --build              # db + migrate job + app on http://127.0.0.1:3000
-docker compose --profile seed run --rm seed   # optional demo data
-```
-
-Images: `ubi9/nodejs-22-minimal` and `rhel9/postgresql-16`. Containers run as non-root with all capabilities dropped, a read-only root filesystem for the app, and ports published to `127.0.0.1` only. The Dockerfile and compose file were not built in the authoring environment — treat the first build as a smoke test.
-
-## 🔌 Connect real services
-
-<details>
-<summary><b>🛍️ Shopify</b></summary>
-
-1. Shopify admin → **Settings → Apps and sales channels → Develop apps** → create a custom app.
-2. Grant Admin API scopes: `read_orders`, `write_orders`, `read_customers`, `read_products`, `read_fulfillments`.
-3. Install the app and copy the **Admin API access token**.
-4. In `.env`:
+1. In Shopify admin go to Settings, then Apps and sales channels, then Develop apps, and create a custom app.
+2. Grant the Admin API scopes `read_orders`, `write_orders`, `read_customers`, `read_products` and `read_fulfillments`.
+3. Install it and copy the Admin API access token.
+4. Put this in `.env`:
    ```bash
    SHOPIFY_MODE=live
    SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
    SHOPIFY_ADMIN_ACCESS_TOKEN=shpat_...
    SHOPIFY_WEBHOOK_SECRET=<app API secret>
    ```
-5. Register webhooks to `https://<your-host>/api/webhooks/shopify` for `orders/updated`, `fulfillments/create`, `fulfillments/update`, `refunds/create`, `customers/update`. Each request is verified by HMAC-SHA256 on the raw body.
-6. **Dashboard → Integrations → Test connection**.
+5. Register webhooks to `https://<your-host>/api/webhooks/shopify` for `orders/updated`, `fulfillments/create`, `fulfillments/update`, `refunds/create` and `customers/update`. Each request is checked with HMAC-SHA256 against the raw body.
+6. Open Dashboard, Integrations, and press Test connection.
 
-Orders are matched to Stripe by payment-intent reference. For live orders, add the Stripe payment-intent id as a note attribute named `stripe_payment_intent_id` (see `src/lib/integrations/shopify/live.ts`).
+Orders are matched to Stripe by payment intent. For live orders, store the intent id as a note attribute called `stripe_payment_intent_id`.
 
 </details>
 
 <details>
-<summary><b>💳 Stripe sandbox &amp; webhooks</b></summary>
+<summary>Stripe (test mode)</summary>
 
-1. Use a Stripe account in **test mode** and copy the `sk_test_...` key.
-2. Set `STRIPE_MODE=test`, `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_REFUNDS_ENABLED=true`. Without the last flag, the real Stripe API is never called.
-3. Local webhooks:
+1. Use a Stripe account in test mode and copy the `sk_test_...` key.
+2. Set `STRIPE_MODE=test`, `STRIPE_SECRET_KEY=sk_test_...` and `STRIPE_REFUNDS_ENABLED=true`. Without that last flag the real Stripe API is never called, whatever else is set.
+3. For webhooks locally:
    ```bash
    stripe listen --forward-to 127.0.0.1:3000/api/webhooks/stripe
-   # copy the whsec_... into STRIPE_WEBHOOK_SECRET
+   # copy the whsec_... value into STRIPE_WEBHOOK_SECRET
    stripe trigger charge.refund.updated
    ```
-4. Test cards: `4242 4242 4242 4242` (success), `4000 0000 0000 0077` (funds available immediately), `4000 0000 0000 0341` (attaches then fails charges), `4000 0000 0000 9995` (insufficient funds). Any future expiry, any CVC.
-5. Create a test PaymentIntent for the order and store its id on the order (the seed uses `pi_demo_<order>`; in mock mode a payment intent containing `_fail` simulates a refund failure).
+4. Handy test cards: `4242 4242 4242 4242` succeeds, `4000 0000 0000 0077` has funds available immediately, `4000 0000 0000 0341` attaches and then fails charges, `4000 0000 0000 9995` is insufficient funds.
+5. In mock mode, a payment intent containing `_fail` simulates a refund failure. That is how case 1012 works.
 
 </details>
 
 <details>
-<summary><b>🧠 LLM provider</b></summary>
-
-Without keys, a deterministic local "rules" narrator writes the explanation and draft, so the whole demo works offline. To use a model:
+<summary>LLM provider</summary>
 
 ```bash
 OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
-# optional, any OpenAI-compatible endpoint (Azure OpenAI, vLLM, Ollama, a gateway):
-OPENAI_BASE_URL=https://.../v1
+OPENAI_BASE_URL=https://.../v1   # optional: Azure OpenAI, vLLM, Ollama, a gateway
 ```
 
-Model output is validated against a strict Zod schema; on failure or timeout the system falls back to the rules narrator. Customer free text is wrapped in a delimited untrusted block, and instructions inside it are ignored.
+Output is validated against a strict schema. On a bad response or a timeout, the system falls back to the local narrator.
 
 </details>
 
-## 🌐 Routes & API
+## Docker
 
-**Pages:** `/returns` · `/returns/track/[caseId]` · `/login` · `/dashboard` · `/dashboard/cases` · `/dashboard/cases/[id]` · `/dashboard/policies` · `/dashboard/analytics` · `/dashboard/audit-logs` · `/dashboard/settings/integrations` · `/dashboard/settings/team`
+```bash
+cp .env.example .env     # set POSTGRES_PASSWORD, AUTH_SECRET, ENCRYPTION_KEY
+podman login registry.redhat.io
+docker compose up --build
+docker compose --profile seed run --rm seed    # optional demo data
+```
 
-**Public (rate limited):** `POST /api/returns/lookup-order` · `POST /api/returns/cases` · `GET /api/returns/cases/:token` · `POST /api/returns/cases/:token/message` · `POST /api/uploads/evidence` · `GET /api/health`
+The images are `ubi9/nodejs-22-minimal` and `rhel9/postgresql-16`. Containers run as non-root with all capabilities dropped, a read-only root filesystem for the app, and ports bound to `127.0.0.1`. I wasn't able to build the image where I wrote this, so treat the first build as a smoke test.
+
+## Configuration
+
+Copy [`.env.example`](.env.example). Secrets are only ever read on the server.
+
+| Variable                                            | What it does                                              | Default                 |
+| --------------------------------------------------- | --------------------------------------------------------- | ----------------------- |
+| `DATABASE_URL`                                      | Postgres connection string                                | required                |
+| `AUTH_SECRET`                                       | Signs session cookies, 32+ characters                     | required                |
+| `ENCRYPTION_KEY`                                    | 64 hex characters, AES-256-GCM for stored secrets         | required                |
+| `APP_URL`                                           | Public URL. An `https://` value turns on `Secure` cookies | `http://127.0.0.1:3000` |
+| `DEMO_AUTH_ENABLED`                                 | Seeded password login. Turn off in production             | `true`                  |
+| `SHOPIFY_MODE`                                      | `mock` or `live`                                          | `mock`                  |
+| `STRIPE_MODE`                                       | `mock`, `test` or `live`                                  | `mock`                  |
+| `STRIPE_REFUNDS_ENABLED`                            | Gate for calling the real Stripe API                      | `false`                 |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | LLM. No key means the local narrator                      | empty                   |
+| `RESEND_API_KEY`, `EMAIL_FROM`                      | Email. No key means a mock mailer                         | empty                   |
+| `SLACK_WEBHOOK_URL`                                 | Optional approval notifications                           | empty                   |
+| `APPROVAL_NOTE_REQUIRED`                            | Require a note on every approval                          | `false`                 |
+| `UPLOAD_DIR`, `UPLOAD_MAX_BYTES`                    | Evidence storage and size cap                             | `./uploads`, 5 MiB      |
+| `AGENT_CHECKPOINTER`                                | `postgres` for durable runs, `memory` for tests           | `postgres`              |
+
+The Shopify and Stripe credential variables (`SHOPIFY_STORE_DOMAIN`, `SHOPIFY_ADMIN_ACCESS_TOKEN`, `SHOPIFY_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) are empty by default.
+
+## Database
+
+```bash
+npm run db:deploy     # apply migrations
+npm run db:migrate    # create a migration while developing
+npm run db:seed       # demo data (refuses to run if users already exist)
+npm run db:reset      # drop, recreate, migrate. Development only
+```
+
+Two database-level guarantees worth knowing about. The `AuditLog` table has a trigger that rejects `UPDATE`, `DELETE` and `TRUNCATE`, so the log is append-only even to the application itself. And `StripeRefund.idempotencyKey` is unique, so a single financial action can only be recorded once.
+
+## Project layout
+
+```
+prisma/        schema, migrations, seed
+scripts/       smoke.ts (HTTP smoke test), inspect.ts
+src/
+  app/         (public)/returns, dashboard/*, login, api/**
+  components/  ui, shared, portal, dashboard, cases, policies
+  lib/
+    agent/           graph, tools, prompts, schemas, narrator
+    policy-engine/   rules and evaluation
+    refund-engine/   money math and risk
+    integrations/    shopify, stripe, email, slack (mock and live behind one interface)
+    cases/           service, executor (the only code that moves money), queries
+    auth/ audit/ security/ db/
+  proxy.ts     auth guard for /dashboard
+tests/         unit, integration, e2e
+docs/          architecture, agent workflow, security, demo script, presentation, postman
+```
+
+The stack: Next.js 16 with the App Router, React 19, TypeScript, Tailwind v4, Radix primitives, Recharts, TanStack Query, Prisma 7 on PostgreSQL, LangGraph with the Postgres checkpointer, Vitest and Playwright. The UI components are written by hand on Radix in the shadcn style, not generated with the shadcn CLI.
+
+## API
+
+Pages: `/returns`, `/returns/track/[caseId]`, `/login`, `/dashboard`, `/dashboard/cases`, `/dashboard/cases/[id]`, `/dashboard/policies`, `/dashboard/analytics`, `/dashboard/audit-logs`, `/dashboard/settings/integrations`, `/dashboard/settings/team`.
+
+Public and rate limited: `POST /api/returns/lookup-order`, `POST /api/returns/cases`, `GET /api/returns/cases/:token`, `POST /api/returns/cases/:token/message`, `POST /api/uploads/evidence`, `GET /api/health`.
 
 <details>
-<summary><b>Admin endpoints (session + RBAC + Zod)</b></summary>
+<summary>Staff endpoints</summary>
 
-| Method and path                                                                                                    | Permission                    |
-| :----------------------------------------------------------------------------------------------------------------- | :---------------------------- |
-| `GET /api/cases`, `GET /api/cases/export` (CSV)                                                                    | `case:view`                   |
-| `GET` / `PATCH /api/cases/:id`                                                                                     | view / note                   |
-| `POST /api/cases/:id/analyze`                                                                                      | `case:analyze`                |
-| `POST /api/cases/:id/request-info`, `/escalate`, `/notes`, `/assign`                                               | support and above             |
-| `POST /api/cases/:id/approve`, `/partial-approve`                                                                  | MANAGER, ADMIN (amount tiers) |
-| `POST /api/cases/:id/reject`, `/retry-processing`                                                                  | MANAGER, ADMIN                |
-| `GET /api/cases/:id/workflow-trace`                                                                                | `case:view`                   |
-| `GET /api/dashboard/metrics`, `GET /api/analytics`                                                                 | view                          |
-| `GET` / `POST /api/policies`, `PATCH /api/policies/:id`, `POST /api/policies/:id/publish`                          | manage / publish (ADMIN)      |
-| `GET /api/audit-logs`                                                                                              | view                          |
-| `GET /api/integrations`, `POST /api/integrations/{shopify,stripe,llm}/test`, `POST /api/integrations/shopify/sync` | ADMIN                         |
-| `GET` / `POST /api/users`, `PATCH /api/users/:id`                                                                  | `team:manage`                 |
-| `POST /api/webhooks/shopify`, `POST /api/webhooks/stripe`                                                          | HMAC / signature              |
-| `GET /api/evidence/:key`                                                                                           | signed URL                    |
-
-</details>
-
-Errors use one shape: `{ "error": { "code", "message", "correlationId" } }`, and every response carries `x-correlation-id`. A Postman collection is in [`docs/postman/`](docs/postman/RefundOps.postman_collection.json).
-
-## 🔐 Security
-
-Full model in [`docs/security.md`](docs/security.md). Highlights:
-
-- **No money without a human** — only `executeApprovedRefund` calls Stripe, and it requires a confirmed `Approval` row by an authorized user. The AI has no tool that can reach it.
-- **RBAC on every endpoint**, server-side. Approval tiers: manager above $250, admin above $1,000 (configurable per policy).
-- **Idempotency** — atomic status claim, unique idempotency key, payment re-validation before each refund. Concurrent approvals produce exactly one refund (covered by an integration test).
-- **Append-only, redacted audit trail** — actor, previous/new values, correlation id, success/failure.
-- Stripe & Shopify HMAC webhook verification, rate limiting, Zod everywhere, upload allow-list + size cap + magic-byte check + virus-scan interface, signed evidence URLs, security headers, no secrets or PII in logs.
-- **Prompt-injection defense** — customer text is untrusted and delimited, tools are allow-listed and typed, the LLM cannot widen a decision, and money is never computed by the LLM.
-- Secrets in environment variables (AES-256-GCM if stored); payment references masked in the UI.
-- **Privacy** — consent notice in the portal; retention guidance and an anonymization workflow in `docs/security.md` (the `anonymizedAt` column exists; the admin action is a documented stub).
-
-<details>
-<summary><b>Switching to production authentication</b></summary>
-
-The demo login (`/api/auth/login`, bcrypt users) is controlled by `DEMO_AUTH_ENABLED`. For production, set it to `false` and replace `getSessionUser` in `src/lib/auth/session.ts` with Auth.js/OIDC or SAML, mapping the provider's group claims to the four roles. Every route reads the user only through `getSessionUser`, so no other code changes.
+| Endpoint                                                                    | Who                               |
+| --------------------------------------------------------------------------- | --------------------------------- |
+| `GET /api/cases`, `GET /api/cases/export` (CSV)                             | anyone signed in with case access |
+| `GET`, `PATCH /api/cases/:id`                                               | view, note                        |
+| `POST /api/cases/:id/analyze`                                               | support and above                 |
+| `POST /api/cases/:id/request-info`, `/escalate`, `/notes`, `/assign`        | support and above                 |
+| `POST /api/cases/:id/approve`, `/partial-approve`                           | manager, admin (by amount tier)   |
+| `POST /api/cases/:id/reject`, `/retry-processing`                           | manager, admin                    |
+| `GET /api/cases/:id/workflow-trace`                                         | anyone with case access           |
+| `GET /api/dashboard/metrics`, `GET /api/analytics`                          | view                              |
+| `GET`, `POST /api/policies`, `PATCH /api/policies/:id`                      | manage                            |
+| `POST /api/policies/:id/publish`                                            | admin                             |
+| `GET /api/audit-logs`                                                       | view                              |
+| `GET /api/integrations`, `POST /api/integrations/{shopify,stripe,llm}/test` | admin                             |
+| `GET`, `POST /api/users`, `PATCH /api/users/:id`                            | team manage                       |
+| `POST /api/webhooks/shopify`, `POST /api/webhooks/stripe`                   | signature checked                 |
 
 </details>
 
-## 🚢 Deployment
+Every error has the same shape, `{ "error": { "code", "message", "correlationId" } }`, and every response carries an `x-correlation-id` header so you can trace a request through the audit log. A Postman collection is in [`docs/postman/`](docs/postman/RefundOps.postman_collection.json).
 
-- **Vercel** (app) + **Neon / Supabase / RDS** (Postgres): set env vars, run `npm run db:deploy` in build/release, use `AGENT_CHECKPOINTER=postgres`. Replace local-disk uploads with object storage (ephemeral FS).
-- **Railway / Render**: deploy the Dockerfile (`runtime` target), attach managed Postgres, run `node node_modules/prisma/build/index.js migrate deploy` as a pre-deploy command (the `tools` target has the Prisma CLI). Add a persistent disk or S3 for uploads.
-- **AWS**: ECS Fargate / App Runner, RDS PostgreSQL, S3 for evidence, Secrets Manager, ALB with TLS 1.2+.
-- Always: `DEMO_AUTH_ENABLED=false` with OIDC wired, `https://` in `APP_URL`, and `STRIPE_REFUNDS_ENABLED=false` until a full sandbox run is complete.
+## Going to production
 
-## 📚 Documentation
+Three things to do first:
 
-| Doc                                                               | What's inside                             |
-| :---------------------------------------------------------------- | :---------------------------------------- |
-| [`docs/architecture.md`](docs/architecture.md)                    | System design and data model              |
-| [`docs/agent-workflow.md`](docs/agent-workflow.md)                | LangGraph nodes, state, interrupts        |
-| [`docs/security.md`](docs/security.md)                            | Threat model, retention, anonymization    |
-| [`docs/e2e-test-plan.md`](docs/e2e-test-plan.md)                  | End-to-end scenarios                      |
-| [`docs/demo-script.md`](docs/demo-script.md)                      | 3-minute demo + 5-minute technical script |
-| [`docs/presentation.md`](docs/presentation.md)                    | 15-slide deck + screenshot list           |
-| [`docs/postman/`](docs/postman/RefundOps.postman_collection.json) | Postman collection                        |
+1. **Replace the demo login.** It is controlled by `DEMO_AUTH_ENABLED`. Set that to `false` and swap `getSessionUser` in `src/lib/auth/session.ts` for Auth.js, OIDC or SAML, mapping your provider's groups onto the four roles. Every route reads the user only through that function, so nothing else changes.
+2. **Move uploads off local disk.** Evidence files are written to `UPLOAD_DIR`. With more than one instance, use S3-compatible storage.
+3. **Keep `STRIPE_REFUNDS_ENABLED=false`** until you have run a complete sandbox cycle.
 
-## ⚠️ Known limitations
+Where it can run: Vercel with Neon, Supabase or RDS for the database; Railway or Render from the Dockerfile with a managed Postgres, running `prisma migrate deploy` as a pre-deploy step; or AWS with ECS Fargate or App Runner, RDS, S3 and Secrets Manager behind a TLS 1.2+ load balancer.
 
-- Live Shopify and live/sandbox Stripe paths follow the official API contracts but were **not exercised against real accounts**; mock providers cover the tested paths.
-- The Docker image and compose stack were not built in the authoring environment.
-- Auth is a demo credential login; production OIDC is documented but not wired.
-- Evidence is stored on local disk (use S3-compatible storage for multiple instances); the virus scan is a no-op interface.
-- Rate limiting is in-memory per instance (use Redis for a cluster).
-- Customer anonymization is documented but only stubbed as a column.
-- Multi-currency is supported at the data level; FX and tax-jurisdiction rules are not modeled.
-- Analytics query OLTP tables directly; a warehouse would be needed at scale.
+## Known gaps
 
-## 🗺️ Roadmap
+I would rather list these than have you find them:
 
-- [ ] Auth.js with SSO + MFA
-- [ ] S3 evidence storage + ClamAV scanning
-- [ ] Redis rate limiting and BullMQ queues for webhooks/workflows
-- [ ] Slack interactive approvals
-- [ ] Store-credit and exchange execution, return-label generation
-- [ ] Policy A/B simulation ("what would this policy have decided last month?")
-- [ ] LLM evaluation harness for human-agreement tracking
-- [ ] i18n and OpenTelemetry tracing
+- The live Shopify and Stripe paths have not been exercised against real accounts.
+- The Docker image and compose stack have not been built.
+- Authentication is the demo login. Production OIDC is documented but not wired up.
+- The virus scan on uploads is an interface with a no-op implementation.
+- Rate limiting is in memory, per instance. A cluster needs Redis.
+- Customer data anonymization is documented and has a database column, but the admin action is a stub.
+- Multi-currency works at the data level. Exchange rates and tax jurisdictions are not modelled.
+- Analytics read straight from the transactional tables, which is fine for a demo and not for scale.
 
-## 🗃️ Data retention
+Things I would build next: SSO with MFA, S3 evidence storage with ClamAV, a queue for webhooks, Slack approvals you can action in the message, store-credit and exchange execution, and a "what would this policy have decided last month" simulator.
 
-Keep case and audit records for the statutory period (commonly 6–7 years for financial records). Delete or anonymize evidence images 12 months after a case closes, and anonymize customer PII on a verified erasure request while retaining the financial record (amounts, Stripe ids) required by law.
+## More documentation
 
----
+- [`docs/architecture.md`](docs/architecture.md) for system design
+- [`docs/agent-workflow.md`](docs/agent-workflow.md) for the graph nodes and interrupt
+- [`docs/security.md`](docs/security.md) for the threat model, retention and anonymization
+- [`docs/demo-script.md`](docs/demo-script.md) for a three-minute demo and a five-minute technical walkthrough
+- [`docs/presentation.md`](docs/presentation.md) for the slide deck and screenshot list
+- [`docs/e2e-test-plan.md`](docs/e2e-test-plan.md) for the end-to-end scenarios
 
-<div align="center">
+## Data retention
 
-**Built to show how AI agents and human oversight can work together on money-moving workflows.**
-
-⭐ If this project helps you, consider starring the repo.
-
-</div>
+Keep case and audit records for the statutory period, commonly six to seven years for financial records. Delete or anonymize evidence images twelve months after a case closes. On a verified erasure request, anonymize the customer's personal data but keep the financial record (amounts and Stripe ids) that the law requires.
